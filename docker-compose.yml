@@ -1,0 +1,42 @@
+# Продакшен-вариант: бот + админка, PostgreSQL и Redis (состояния диалогов переживают перезапуск).
+#   cp .env.example .env    # заполнить BOT_TOKEN, OWNER_CHAT_ID, ключи оплаты, пароли
+#   docker compose up -d --build
+# Админка: http://localhost:8020 (за nginx/Caddy с HTTPS для вебхука Telegram и ЮKassa).
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://shop:${POSTGRES_PASSWORD:-shop}@db:5432/shop
+      REDIS_URL: redis://redis:6379/0
+      DATA_DIR: /data
+    ports: ["8020:8020"]
+    volumes: [media:/data]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shop}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shop"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis:/data]
+    restart: unless-stopped
+
+volumes:
+  pg:
+  redis:
+  media:
